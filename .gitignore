@@ -7,6 +7,6 @@ test_gram
 
 # Test files
 test_gram.c
-test_gram.c.gcov
-test_gram.gcda
-test_gram.gcno
+*.c.gcov
+*.gcda
+*.gcno

@@ -22,7 +22,8 @@ void abAppend(struct abuf *ab, const char *s, int len) {
 /**
  * Frees the heap memory owned by the append buffer ab.
  */
-/**
- * Frees the heap memory owned by the append buffer ab.
- */
-void abFree(struct abuf *ab) { free(ab->b); }
+void abFree(struct abuf *ab) {
+  free(ab->b);
+  ab->b = NULL;
+  ab->len = 0;
+}

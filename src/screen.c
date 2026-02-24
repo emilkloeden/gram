@@ -99,8 +99,8 @@ void editorDrawRows(struct editorConfig *E, struct abuf *ab) {
           }
           abAppend(ab, &c[j], 1);
         }
-        abAppend(ab, "\x1b[39m", 5);
       }
+      abAppend(ab, "\x1b[39m", 5);
     }
     abAppend(ab, "\x1b[K", 3);
     abAppend(ab, "\r\n", 2);

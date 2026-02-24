@@ -28,28 +28,46 @@ make test-cov     # Run tests with code coverage (gcov)
 
 ### Test Structure
 
-Tests are in `test_gram.c` using the Check framework. Testable functions include:
+Tests are in `test_gram.c` using the Check framework. Current test coverage:
+
+| Module | Coverage |
+|--------|----------|
+| buffer.c | 91.67% |
+| row.c | 95.65% |
+| syntax.c | 66.96% |
+| **Total** | **80.56%** |
+
+Testable functions include:
 - `is_seperator()` - word boundary detection
 - `editorRowCxToRx()` - logical to rendered column conversion
 - `editorRowRxToCx()` - rendered to logical column conversion
+- `abAppend()` / `abFree()` - buffer operations
+- Row operations: insert, delete, append, update
+- Syntax highlighting: color mapping, file type selection
 
 ## File Structure
 
 ```
 src/
-├── gram.h          # Main header with all declarations
+├── gram.h          # Public API (main.h), includes all headers
+├── gram_core.h     # Core data structures (editorConfig, erow, enums)
 ├── gram.c          # Main entry point, global E, init
-├── terminal.c/h   # Raw mode, key reading, window size
-├── editor.c/h     # Core editor ops (insert char, delete, newline)
-├── row.c/h        # Row manipulation (insert/delete rows, update)
-├── syntax.c/h     # Syntax highlighting logic
-├── filetype.c/h   # HLDB, keyword definitions
-├── io.c/h         # File open/save
-├── find.c/h       # Incremental search
-├── screen.c/h     # Rendering (draw rows, status bar)
-├── input.c/h      # Keypress handling, prompts
-└── buffer.c/h     # Append buffer utility
+├── terminal.h/c    # Raw mode, key reading, window size
+├── buffer.h/c      # Append buffer utility
+├── row.h/c         # Row manipulation (insert/delete rows, update)
+├── syntax.h/c      # Syntax highlighting logic
+├── filetype.c/h    # HLDB, keyword definitions
+├── editor.h/c      # Core editor ops (insert char, delete, newline)
+├── io.h/c          # File open/save
+├── find.h/c        # Incremental search
+├── screen.h/c      # Rendering (draw rows, status bar)
+└── input.h/c       # Keypress handling, prompts
 ```
+
+### Header Organization
+
+- **gram_core.h**: `editorConfig`, `erow`, `abuf`, enums, function prototypes that work with editorConfig
+- **module.h/c**: Each module has its own header with public functions
 
 ## Code Style Guidelines
 
