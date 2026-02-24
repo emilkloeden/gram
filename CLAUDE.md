@@ -5,18 +5,35 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build
 
 ```sh
-make        # builds the kilo binary from kilo.c
+make        # builds the gram binary from src/
+make test   # run unit tests
 ```
 
 Compiler flags: `-Wall -Wextra -pedantic -std=c99`
 
-Run the editor: `./kilo [filename]`
-
-There are no tests. Manual testing requires running the binary in a terminal.
+Run the editor: `./gram [filename]`
 
 ## Architecture
 
-This is a single-file C terminal text editor (`kilo.c`) based on the "Build Your Own Text Editor" tutorial. All state lives in a single global `struct editorConfig E`.
+This is a multi-file C terminal text editor based on the "Build Your Own Text Editor" tutorial. All state lives in a single global `struct editorConfig E`.
+
+### File Structure
+
+```
+src/
+├── gram.h       # Main header with all declarations
+├── gram.c       # Main entry point, global E, init
+├── terminal.c   # Raw mode, key reading
+├── syntax.c     # Syntax highlighting
+├── filetype.c   # HLDB, keyword definitions
+├── row.c        # Row operations
+├── editor.c     # High-level editor ops
+├── io.c         # File open/save
+├── find.c       # Incremental search
+├── buffer.c     # Append buffer
+├── screen.c     # Rendering
+└── input.c      # Input handling
+```
 
 ### Key data structures
 
@@ -27,24 +44,7 @@ This is a single-file C terminal text editor (`kilo.c`) based on the "Build Your
 
 ### Two cursor coordinates
 
-`cx`/`cy` are logical character positions in `row->chars`. `rx` is the rendered column position accounting for tab expansion (`KILO_TAB_STOP = 8`). `editorRowCxToRx` and `editorRowRxToCx` convert between them.
-
-### Render loop
-
-`editorRefreshScreen()` is called each iteration of the main loop. It: scrolls (`editorScroll`), builds the full screen into an `abuf`, draws rows with ANSI color codes, draws the status bar and message bar, positions the cursor, and flushes everything with one `write()`.
-
-### Code sections (in order)
-
-1. **terminal** — raw mode setup (`enableRawMode`/`disableRawMode`), key reading (`editorReadKey` parses escape sequences into `editorKey` enum values).
-2. **syntax highlighting** — `editorUpdateSyntax` walks `row->render` and fills `row->hl[]`. Propagates multiline comment state to the next row recursively.
-3. **row operations** — insert/delete/update individual rows; `editorUpdateRow` expands tabs into spaces and calls `editorUpdateSyntax`.
-4. **editor operations** — high-level insert/delete char and newline (operate on rows via row operations).
-5. **file i/o** — `editorOpen` reads a file into rows; `editorSave` writes rows back using `ftruncate` + `write`.
-6. **find** — incremental search via `editorPrompt` with a callback that highlights matches.
-7. **append buffer** — `abuf`/`abAppend`/`abFree`.
-8. **output** — `editorRefreshScreen`, `editorDrawRows`, `editorDrawStatusBar`, `editorDrawMessageBar`.
-9. **input** — `editorPrompt` (generic interactive input with optional keystroke callback), `editorMoveCursor`, `editorProcessKeypress` (main key dispatch).
-10. **init** — `initEditor` zeros state and queries terminal size; `main` ties everything together.
+`cx`/`cy` are logical character positions in `row->chars`. `rx` is the rendered column position accounting for tab expansion (`GRAM_TAB_STOP = 8`). `editorRowCxToRx` and `editorRowRxToCx` convert between them.
 
 ### Key bindings (from `editorProcessKeypress`)
 

@@ -1,6 +1,10 @@
 # Executable
-kilo
+gram
+test_gram
 
 # Text files
 *.txt
+
+# Test files
+test_gram.c
 

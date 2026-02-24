@@ -1,18 +1,18 @@
-# AGENTS.md - Agent Guidance for Kilo Editor
+# AGENTS.md - Agent Guidance for Gram Editor
 
-This file provides guidance for agentic coding agents working on the kilo codebase.
+This file provides guidance for agentic coding agents working on the gram codebase.
 
 ## Project Overview
 
-Kilo is a single-file C terminal text editor (~1400 lines) based on the "Build Your Own Text Editor" tutorial. It features syntax highlighting for C/C++, incremental search, and a minimal terminal UI.
+Gram is a C terminal text editor (~1400 lines) based on the "Build Your Own Text Editor" tutorial. It features syntax highlighting for C/C++, incremental search, and a minimal terminal UI.
 
 ## Build Commands
 
 ```sh
-make              # Build the kilo binary from kilo.c
+make              # Build the gram binary from src/
 make clean        # Remove build artifacts
-./kilo            # Run the editor
-./kilo [filename] # Open a file in the editor
+./gram            # Run the editor
+./gram [filename] # Open a file in the editor
 ```
 
 **Compiler flags**: `-Wall -Wextra -pedantic -std=c99`
@@ -28,36 +28,36 @@ make test-cov     # Run tests with code coverage (gcov)
 
 ### Test Structure
 
-Tests are in `test_kilo.c` using the Check framework. Testable functions include:
+Tests are in `test_gram.c` using the Check framework. Testable functions include:
 - `is_seperator()` - word boundary detection
 - `editorRowCxToRx()` - logical to rendered column conversion
 - `editorRowRxToCx()` - rendered to logical column conversion
+
+## File Structure
+
+```
+src/
+├── gram.h          # Main header with all declarations
+├── gram.c          # Main entry point, global E, init
+├── terminal.c/h   # Raw mode, key reading, window size
+├── editor.c/h     # Core editor ops (insert char, delete, newline)
+├── row.c/h        # Row manipulation (insert/delete rows, update)
+├── syntax.c/h     # Syntax highlighting logic
+├── filetype.c/h   # HLDB, keyword definitions
+├── io.c/h         # File open/save
+├── find.c/h       # Incremental search
+├── screen.c/h     # Rendering (draw rows, status bar)
+├── input.c/h      # Keypress handling, prompts
+└── buffer.c/h     # Append buffer utility
+```
 
 ## Code Style Guidelines
 
 ### General Conventions
 
 - **Language**: C99 standard
-- **File structure**: Single `kilo.c` file organized into numbered sections (see below)
-- **Section headers**: Use `/*** section_name ***/` format with asterisks extending to column 79
-
-### Code Sections (in order)
-
-1. **includes** - `#include` directives and feature macros (`_DEFAULT_SOURCE`, `_BSD_SOURCE`, `_GNU_SOURCE`)
-2. **defines** - Version, constants, macros (e.g., `KILO_VERSION`, `CTRL_KEY(k)`)
-3. **data** - Struct definitions, enums, global variables
-4. **filetypes** - Syntax highlighting database (`HLDB[]`)
-5. **prototypes** - Function forward declarations
-6. **terminal** - Raw mode setup, key reading
-7. **syntax highlighting** - Syntax highlighting logic
-8. **row operations** - Line manipulation
-9. **editor operations** - High-level edit operations
-10. **file i/o** - File read/write
-11. **find** - Search functionality
-12. **append buffer** - `abuf` utilities
-13. **output** - Screen rendering
-14. **input** - Input handling
-15. **init** - Initialization and main
+- **File structure**: Multi-file project in `src/` directory
+- **Header**: `src/gram.h` contains all public declarations
 
 ### Naming Conventions
 
@@ -68,8 +68,8 @@ Tests are in `test_kilo.c` using the Check framework. Testable functions include
 | Global vars | Single uppercase letter | `E` (editor config) |
 | Enums | PascalCase | `editorKey`, `editorHighlight` |
 | Enum values | SCREAMING_SNAKE or PascalCase | `BACKSPACE`, `ARROW_UP` |
-| Macros | SCREAMING_SNAKE | `CTRL_KEY(k)`, `KILO_TAB_STOP` |
-| Constants | SCREAMING_SNAKE | `KILO_VERSION` |
+| Macros | SCREAMING_SNAKE | `CTRL_KEY(k)`, `GRAM_TAB_STOP` |
+| Constants | SCREAMING_SNAKE | `GRAM_VERSION` |
 
 ### Types
 
@@ -144,7 +144,7 @@ Tests are in `test_kilo.c` using the Check framework. Testable functions include
 
 ## Development Workflow
 
-1. Edit `kilo.c` with changes
+1. Edit files in `src/` with changes
 2. Run `make` to compile
 3. Run `make test` to run unit tests
 4. Run `make test-cov` to check test coverage
