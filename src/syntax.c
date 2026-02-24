@@ -1,8 +1,14 @@
-#include "gram.h"
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "syntax.h"
+#include "filetype.h"
+
+#define HLDB_ENTRIES 1
 
 /**
- * Returns non-zero if c is a word separator character: whitespace, NUL,
- * or punctuation characters used in programming languages.
+ * Returns non-zero if c is a word separator character.
  */
 int is_seperator(int c) {
   return isspace(c) || c == '\0' || strchr(",.()+-/*=~%<>[];", c) != NULL;
@@ -10,29 +16,20 @@ int is_seperator(int c) {
 
 /**
  * Recomputes the syntax highlight array (row->hl) for a single row.
- * Walks row->render byte by byte and assigns each byte an editorHighlight
- * value based on the active syntax rules: single-line comments, multi-line
- * comments, strings, numbers, and two tiers of keywords (KEYWORD1 for
- * control-flow words, KEYWORD2 for type names marked with a trailing pipe
- * character in the keyword table).
- *
- * Multi-line comment state is propagated: if this row ends inside an open
- * comment, the next row is updated recursively so highlighting stays
- * consistent across the whole file.
  */
-void editorUpdateSyntax(erow *row) {
+void editorUpdateSyntax(struct editorConfig *E, erow *row) {
   row->hl = realloc(row->hl, row->rsize);
   memset(row->hl, HL_NORMAL, row->rsize);
 
-  if (E.syntax == NULL) {
+  if (E->syntax == NULL) {
     return;
   }
 
-  char **keywords = E.syntax->keywords;
+  char **keywords = E->syntax->keywords;
 
-  char *scs = E.syntax->singleline_comment_start;
-  char *mcs = E.syntax->multiline_comment_start;
-  char *mce = E.syntax->multiline_comment_end;
+  char *scs = E->syntax->singleline_comment_start;
+  char *mcs = E->syntax->multiline_comment_start;
+  char *mce = E->syntax->multiline_comment_end;
 
   int scs_len = scs ? strlen(scs) : 0;
   int mcs_len = mcs ? strlen(mcs) : 0;
@@ -40,14 +37,13 @@ void editorUpdateSyntax(erow *row) {
 
   int prev_sep = 1;
   int in_string = 0;
-  int in_comment = (row->idx > 0 && E.row[row->idx - 1].hl_open_comment);
+  int in_comment = (row->idx > 0 && E->row[row->idx - 1].hl_open_comment);
 
   int i = 0;
   while (i < row->rsize) {
     char c = row->render[i];
     unsigned char prev_hl = (i > 0) ? row->hl[i - 1] : HL_NORMAL;
 
-    /* Single-line comment detection */
     if (scs_len && !in_string && !in_comment) {
       if (!strncmp(&row->render[i], scs, scs_len)) {
         memset(&row->hl[i], HL_COMMENT, row->rsize - i);
@@ -55,7 +51,6 @@ void editorUpdateSyntax(erow *row) {
       }
     }
 
-    /* Multi-line comment detection */
     if (mcs_len && mce_len && !in_string) {
       if (in_comment) {
         row->hl[i] = HL_MLCOMMENT;
@@ -77,11 +72,9 @@ void editorUpdateSyntax(erow *row) {
       }
     }
 
-    /* String detection */
-    if (E.syntax->flags & HL_HIGHLIGHT_STRINGS) {
+    if (E->syntax->flags & HL_HIGHLIGHT_STRINGS) {
       if (in_string) {
         row->hl[i] = HL_STRING;
-        /* Handle escape sequences */
         if (c == '\\' && i + 1 < row->rsize) {
           row->hl[i + 1] = HL_STRING;
           i += 2;
@@ -104,8 +97,7 @@ void editorUpdateSyntax(erow *row) {
       }
     }
 
-    /* Number detection */
-    if (E.syntax->flags & HL_HIGHLIGHT_NUMBERS) {
+    if (E->syntax->flags & HL_HIGHLIGHT_NUMBERS) {
       if ((isdigit(c) && (prev_sep || prev_hl == HL_NUMBER)) ||
           (c == '.' && prev_hl == HL_NUMBER)) {
         row->hl[i] = HL_NUMBER;
@@ -115,12 +107,10 @@ void editorUpdateSyntax(erow *row) {
       }
     }
 
-    /* Keyword detection */
     if (prev_sep) {
       int j;
       for (j = 0; keywords[j]; j++) {
         int klen = strlen(keywords[j]);
-        /* Keywords ending with pipe are type keywords (HL_KEYWORD2) */
         int kw2 = keywords[j][klen - 1] == '|';
         if (kw2) {
           klen--;
@@ -142,51 +132,50 @@ void editorUpdateSyntax(erow *row) {
   }
   int changed = (row->hl_open_comment != in_comment);
   row->hl_open_comment = in_comment;
-  if (changed && row->idx + 1 < E.numrows) {
-    editorUpdateSyntax(&E.row[row->idx + 1]);
+  if (changed && row->idx + 1 < E->numrows) {
+    editorUpdateSyntax(E, &E->row[row->idx + 1]);
   }
 }
 
 /**
- * Maps an editorHighlight value to the corresponding ANSI foreground color code.
+ * Maps an editorHighlight value to an ANSI color code.
  */
 int editorSyntaxToColor(int hl) {
   switch (hl) {
   case HL_COMMENT:
-  case HL_MLCOMMENT: return 36;  /* Cyan */
-  case HL_KEYWORD1:  return 33;  /* Yellow */
-  case HL_KEYWORD2:  return 32;  /* Green */
-  case HL_STRING:    return 35;  /* Magenta */
-  case HL_NUMBER:    return 31;  /* Red */
-  case HL_MATCH:     return 34;  /* Blue */
-  default:          return 37;  /* White/default */
+  case HL_MLCOMMENT: return 36;
+  case HL_KEYWORD1:  return 33;
+  case HL_KEYWORD2:  return 32;
+  case HL_STRING:    return 35;
+  case HL_NUMBER:    return 31;
+  case HL_MATCH:     return 34;
+  default:          return 37;
   }
 }
 
 /**
- * Selects syntax highlighting based on file extension or name.
- * Sets E.syntax to the matching entry from HLDB, then re-highlights all rows.
+ * Selects syntax highlighting based on file extension.
  */
-void editorSelectSyntaxHighlight() {
-  E.syntax = NULL;
-  if (E.filename == NULL) {
+void editorSelectSyntaxHighlight(struct editorConfig *E) {
+  E->syntax = NULL;
+  if (E->filename == NULL) {
     return;
   }
 
-  char *ext = strrchr(E.filename, '.');
+  char *ext = strrchr(E->filename, '.');
 
-  for (unsigned int j = 0; j < 1; j++) {
+  for (unsigned int j = 0; j < HLDB_ENTRIES; j++) {
     struct editorSyntax *s = &HLDB[j];
     unsigned int i = 0;
     while (s->filematch[i]) {
       int is_ext = (s->filematch[i][0] == '.');
       if ((is_ext && ext && !strcmp(ext, s->filematch[i])) ||
-          (!is_ext && strstr(E.filename, s->filematch[i]))) {
-        E.syntax = s;
+          (!is_ext && strstr(E->filename, s->filematch[i]))) {
+        E->syntax = s;
 
         int filerow;
-        for (filerow = 0; filerow < E.numrows; filerow++) {
-          editorUpdateSyntax(&E.row[filerow]);
+        for (filerow = 0; filerow < E->numrows; filerow++) {
+          editorUpdateSyntax(E, &E->row[filerow]);
         }
         return;
       }

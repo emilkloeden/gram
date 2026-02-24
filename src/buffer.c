@@ -1,4 +1,7 @@
-#include "gram.h"
+#include <stdlib.h>
+#include <string.h>
+
+#include "buffer.h"
 
 /**
  * Appends len bytes from s to the dynamic buffer ab, reallocating as needed.
@@ -16,6 +19,9 @@ void abAppend(struct abuf *ab, const char *s, int len) {
   ab->len += len;
 }
 
+/**
+ * Frees the heap memory owned by the append buffer ab.
+ */
 /**
  * Frees the heap memory owned by the append buffer ab.
  */

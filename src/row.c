@@ -1,19 +1,18 @@
-#include "gram.h"
+#include <stdlib.h>
+#include <string.h>
+
+#include "row.h"
+#include "syntax.h"
 
 /**
- * Converts a logical cursor column (cx, an index into row->chars) to its
- * rendered column (rx, an index into row->render) by accumulating the extra
- * width consumed by tab characters. Each tab advances rx to the next multiple
- * of GRAM_TAB_STOP. Returns the rendered column index.
- *
- * Example: with TAB_STOP=8, "ab\t" -> cx 0='a', cx 1='b', cx 2='\t' gives rx=8
+ * Converts a logical cursor column (cx) to its rendered column (rx)
+ * by accounting for tab expansion.
  */
 int editorRowCxToRx(erow *row, int cx) {
   int rx = 0;
   int j;
   for (j = 0; j < cx; j++) {
     if (row->chars[j] == '\t') {
-      /* Tab expands to next tab stop: position (8, 16, 24...) minus current position */
       rx += (GRAM_TAB_STOP - 1) - (rx % GRAM_TAB_STOP);
     }
     rx++;
@@ -22,10 +21,7 @@ int editorRowCxToRx(erow *row, int cx) {
 }
 
 /**
- * Converts a rendered column (rx, an index into row->render) back to its
- * logical cursor column (cx, an index into row->chars) by stepping through
- * the row's characters and accumulating the rendered width of each. Returns
- * the logical column index corresponding to the given rendered column.
+ * Converts a rendered column (rx) back to its logical cursor column (cx).
  */
 int editorRowRxToCx(erow *row, int rx) {
   int cur_rx = 0;
@@ -43,13 +39,10 @@ int editorRowRxToCx(erow *row, int rx) {
 }
 
 /**
- * Rebuilds row->render from row->chars by expanding each tab character into
- * spaces up to the next GRAM_TAB_STOP boundary. Updates row->rsize to the
- * length of the rendered string, then calls editorUpdateSyntax() to refresh
- * the highlight array for the new render content.
+ * Rebuilds row->render from row->chars by expanding tabs to spaces.
+ * Calls editorUpdateSyntax to refresh highlighting.
  */
-void editorUpdateRow(erow *row) {
-  /* Count tabs to calculate required buffer size */
+void editorUpdateRow(struct editorConfig *E, erow *row) {
   int tabs = 0;
   int j;
   for (j = 0; j < row->size; j++) {
@@ -58,13 +51,11 @@ void editorUpdateRow(erow *row) {
     }
   }
   free(row->render);
-  /* Each tab can expand to up to TAB_STOP-1 extra spaces */
   row->render = malloc(row->size + tabs * (GRAM_TAB_STOP - 1) + 1);
 
   int idx = 0;
   for (j = 0; j < row->size; j++) {
     if (row->chars[j] == '\t') {
-      /* Expand tab to spaces up to next tab stop */
       row->render[idx++] = ' ';
       while (idx % GRAM_TAB_STOP != 0) {
         row->render[idx++] = ' ';
@@ -76,52 +67,41 @@ void editorUpdateRow(erow *row) {
   row->render[idx] = '\0';
   row->rsize = idx;
 
-  /* Update syntax highlighting for the rendered content */
-  editorUpdateSyntax(row);
+  editorUpdateSyntax(E, row);
 }
 
 /**
- * Inserts a new row containing the string s (of length len) at position at
- * in E.row[], shifting subsequent rows down. Updates the idx field of every
- * affected row, initializes the new row's fields, and calls editorUpdateRow()
- * to populate its render buffer and syntax highlighting. Increments E.numrows
- * and E.dirty.
+ * Inserts a new row at position at in the editor buffer.
  */
-void editorInsertRow(int at, char *s, size_t len) {
-  if (at < 0 || at > E.numrows) {
+void editorInsertRow(struct editorConfig *E, int at, char *s, size_t len) {
+  if (at < 0 || at > E->numrows) {
     return;
   }
-  /* Make room for one more row */
-  E.row = realloc(E.row, sizeof(erow) * (E.numrows + 1));
-  /* Shift existing rows down */
-  memmove(&E.row[at + 1], &E.row[at], sizeof(erow) * (E.numrows - at));
+  E->row = realloc(E->row, sizeof(erow) * (E->numrows + 1));
+  memmove(&E->row[at + 1], &E->row[at], sizeof(erow) * (E->numrows - at));
 
-  /* Update indices of shifted rows */
-  for (int j = at + 1; j <= E.numrows; j++) {
-    E.row[j].idx++;
+  for (int j = at + 1; j <= E->numrows; j++) {
+    E->row[j].idx++;
   }
-  E.row[at].idx = at;
+  E->row[at].idx = at;
 
-  /* Initialize new row */
-  E.row[at].size = len;
-  E.row[at].chars = malloc(len + 1);
-  memcpy(E.row[at].chars, s, len);
-  E.row[at].chars[len] = '\0';
+  E->row[at].size = len;
+  E->row[at].chars = malloc(len + 1);
+  memcpy(E->row[at].chars, s, len);
+  E->row[at].chars[len] = '\0';
 
-  E.row[at].rsize = 0;
-  E.row[at].render = NULL;
-  E.row[at].hl = NULL;
-  E.row[at].hl_open_comment = 0;
-  editorUpdateRow(&E.row[at]);
+  E->row[at].rsize = 0;
+  E->row[at].render = NULL;
+  E->row[at].hl = NULL;
+  E->row[at].hl_open_comment = 0;
+  editorUpdateRow(E, &E->row[at]);
 
-  E.numrows++;
-  E.dirty++;
+  E->numrows++;
+  E->dirty++;
 }
 
 /**
- * Releases the heap memory owned by a single erow: the rendered string
- * buffer, the raw character buffer, and the highlight array. Does not free
- * the erow struct itself.
+ * Frees the memory owned by a single erow.
  */
 void editorFreeRow(erow *row) {
   free(row->render);
@@ -130,71 +110,57 @@ void editorFreeRow(erow *row) {
 }
 
 /**
- * Removes the row at position at from E.row[], freeing its memory, shifting
- * subsequent rows up, and decrementing their idx fields. Decrements E.numrows
- * and increments E.dirty.
+ * Removes the row at position at from the editor buffer.
  */
-void editorDelRow(int at) {
-  if (at < 0 || at >= E.numrows) {
+void editorDelRow(struct editorConfig *E, int at) {
+  if (at < 0 || at >= E->numrows) {
     return;
   }
-  editorFreeRow(&E.row[at]);
-  /* Shift rows up */
-  memmove(&E.row[at], &E.row[at + 1], sizeof(erow) * (E.numrows - at - 1));
-  /* Update indices */
-  for (int j = at; j < E.numrows - 1; j++) {
-    E.row[j].idx--;
+  editorFreeRow(&E->row[at]);
+  memmove(&E->row[at], &E->row[at + 1], sizeof(erow) * (E->numrows - at - 1));
+  for (int j = at; j < E->numrows - 1; j++) {
+    E->row[j].idx--;
   }
-  E.numrows--;
-  E.dirty++;
+  E->numrows--;
+  E->dirty++;
 }
 
 /**
- * Inserts character c into row->chars at position at, growing the buffer by
- * one byte. If at is out of range, the character is appended at the end.
- * Calls editorUpdateRow() to refresh the render buffer and syntax, and
- * increments E.dirty.
+ * Inserts a character into a row at position at.
  */
-void editorRowInsertChar(erow *row, int at, int c) {
+void editorRowInsertChar(struct editorConfig *E, erow *row, int at, int c) {
   if (at < 0 || at > row->size) {
     at = row->size;
   }
   row->chars = realloc(row->chars, row->size + 2);
-  /* Make space at position at */
   memmove(&row->chars[at + 1], &row->chars[at], row->size - at + 1);
   row->size++;
   row->chars[at] = c;
-  editorUpdateRow(row);
-  E.dirty++;
+  editorUpdateRow(E, row);
+  E->dirty++;
 }
 
 /**
- * Appends the string s (of length len) to the end of row->chars, growing
- * the buffer accordingly. Calls editorUpdateRow() to refresh the render
- * buffer and syntax, and increments E.dirty.
+ * Appends a string to the end of a row.
  */
-void editorRowAppendString(erow *row, char *s, size_t len) {
+void editorRowAppendString(struct editorConfig *E, erow *row, char *s, size_t len) {
   row->chars = realloc(row->chars, row->size + len + 1);
   memcpy(&row->chars[row->size], s, len);
   row->size += len;
   row->chars[row->size] = '\0';
-  editorUpdateRow(row);
-  E.dirty++;
+  editorUpdateRow(E, row);
+  E->dirty++;
 }
 
 /**
- * Deletes the character at position at within row->chars by shifting
- * subsequent bytes left. Calls editorUpdateRow() to refresh the render
- * buffer and syntax, and increments E.dirty. Does nothing if at is out
- * of range.
+ * Deletes a character from a row at position at.
  */
-void editorRowDelChar(erow *row, int at) {
+void editorRowDelChar(struct editorConfig *E, erow *row, int at) {
   if (at < 0 || at >= row->size) {
     return;
   }
-  /* Shift characters left to overwrite the deleted character */
   memmove(&row->chars[at], &row->chars[at + 1], row->size - at);
   row->size--;
-  editorUpdateRow(row);
-  E.dirty++;
+  editorUpdateRow(E, row);
+  E->dirty++;
 }
